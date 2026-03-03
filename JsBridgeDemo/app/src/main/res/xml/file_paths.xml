@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    FileProvider paths configuration.
+    Referenced by AndroidManifest.xml:
+        android:resource="@xml/file_paths"
+
+    Each entry defines a URI "namespace" that FileProvider is allowed to share.
+    Without this file the app will crash with:
+        "resource xml/file_paths not found"
+
+    Path types:
+    ─ files-path       → context.filesDir          (internal app files)
+    ─ cache-path       → context.cacheDir          (internal cache)
+    ─ external-path    → Environment.getExternalStorageDirectory()  (root of external storage)
+    ─ external-files-path  → context.getExternalFilesDir(null)      (app-scoped external files)
+    ─ external-cache-path  → context.externalCacheDir               (app-scoped external cache)
+
+    name=""  is the virtual path prefix used in the content:// URI.
+    path=""  is the actual directory on disk ("." means the entire directory).
+-->
+<paths>
+
+    <!-- Internal app files directory (context.filesDir) -->
+    <files-path
+        name="internal_files"
+        path="." />
+
+    <!-- Internal cache directory (context.cacheDir) -->
+    <cache-path
+        name="internal_cache"
+        path="." />
+
+    <!-- App-scoped external files (context.getExternalFilesDir(null)) -->
+    <!-- Used for downloaded files and camera captures shared via Intent -->
+    <external-files-path
+        name="external_files"
+        path="." />
+
+    <!-- App-scoped external cache -->
+    <external-cache-path
+        name="external_cache"
+        path="." />
+
+    <!-- Full external storage root — needed for sharing files from Downloads, etc. -->
+    <!-- On Android 10+ (Q) scoped storage limits direct access, but FileProvider URIs still work -->
+    <external-path
+        name="external_storage"
+        path="." />
+
+</paths>

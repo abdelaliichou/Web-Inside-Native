@@ -1,0 +1,1739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>JS ↔ Native Bridge</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        /* ─── CSS Variables — Dark Mode (default) ───────────────────────────── */
+        :root {
+          --bg:        #07070f;
+          --bg2:       #0d0d1a;
+          --panel:     #111128;
+          --panel2:    #181835;
+          --border:    rgba(0,255,136,0.15);
+          --green:     #00ff88;
+          --green2:    #00cc6a;
+          --blue:      #4488ff;
+          --purple:    #9966ff;
+          --orange:    #ff8833;
+          --red:       #ff4466;
+          --yellow:    #ffcc00;
+          --text:      #e0e0f5;
+          --text-dim:  #6666aa;
+          --mono:      'Space Mono', monospace;
+          --sans:      'Syne', sans-serif;
+          --radius:    12px;
+          --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+          --grid-color: rgba(0,255,136,0.03);
+          --code-bg:   rgba(0,0,0,0.4);
+          --shadow:    rgba(0,0,0,0.5);
+          --result-bg: rgba(0,0,0,0.3);
+          --title: #ffffff;
+        }
+
+        /* ─── Light Mode overrides ───────────────────────────────────────────── */
+        :root.light {
+          --bg:        #f0f2ff;
+          --bg2:       #e8eaf8;
+          --panel:     #ffffff;
+          --panel2:    #f5f6ff;
+          --border:    rgba(60,80,220,0.15);
+          --green:     #009955;
+          --green2:    #007744;
+          --blue:      #2255dd;
+          --purple:    #7733ee;
+          --orange:    #cc5500;
+          --red:       #dd1144;
+          --yellow:    #bb8800;
+          --text:      #1a1a3a;
+          --text-dim:  #6677aa;
+          --grid-color: rgba(60,80,220,0.04);
+          --code-bg:   rgba(60,80,220,0.06);
+          --shadow:    rgba(60,80,220,0.12);
+          --result-bg: rgba(60,80,220,0.04);
+          --title: #000000;
+        }
+
+        /* ─── Reset ──────────────────────────────────────────────────────────── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+
+        body {
+          background: var(--bg);
+          color: var(--text);
+          font-family: var(--mono);
+          min-height: 100vh;
+          overflow-x: hidden;
+        }
+
+        /* ─── Grid lines background ──────────────────────────────────────────── */
+        body::before {
+          content: '';
+          position: fixed;
+          inset: 0;
+          background-image:
+            linear-gradient(var(--grid-color) 1px, transparent 1px),
+            linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+          background-size: 40px 40px;
+          pointer-events: none;
+          z-index: 0;
+        }
+
+        /* ─── Layout ─────────────────────────────────────────────────────────── */
+        #root { position: relative; z-index: 1; }
+
+        .app {
+          max-width: 900px;
+          margin: 0 auto;
+          padding: 24px 16px 64px;
+        }
+
+        /* ─── Header ─────────────────────────────────────────────────────────── */
+        .header {
+          text-align: center;
+          padding: 48px 0 40px;
+          position: relative;
+        }
+
+        .header-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          background: rgba(0,255,136,0.08);
+          border: 1px solid var(--border);
+          border-radius: 100px;
+          padding: 6px 16px;
+          font-size: 11px;
+          color: var(--green);
+          letter-spacing: 0.15em;
+          text-transform: uppercase;
+          margin-bottom: 20px;
+        }
+
+        .platform-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--green);
+          animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+          0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,136,0.4); }
+          50% { opacity: 0.8; box-shadow: 0 0 0 6px rgba(0,255,136,0); }
+        }
+
+        .header h1 {
+          font-family: var(--sans);
+          font-size: clamp(28px, 6vw, 52px);
+          font-weight: 800;
+          line-height: 1.05;
+          letter-spacing: -0.02em;
+          background: linear-gradient(135deg, #ffffff 0%, var(--green) 50%, #4488ff 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
+          margin-bottom: 12px;
+        }
+
+        .header p {
+          color: var(--text-dim);
+          font-size: 13px;
+          max-width: 480px;
+          margin: 0 auto;
+          line-height: 1.7;
+        }
+
+        /* ─── Platform Banner ────────────────────────────────────────────────── */
+        .platform-banner {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          background: var(--panel);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          padding: 14px 20px;
+          margin-bottom: 32px;
+          font-size: 12px;
+        }
+
+        .platform-icon { font-size: 20px; }
+        .platform-info { flex: 1; }
+        .platform-info strong { display: block; color: var(--green); margin-bottom: 2px; }
+        .platform-info span { color: var(--text-dim); }
+
+        .bridge-status {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 11px;
+          color: var(--text-dim);
+        }
+
+        .status-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--red);
+          flex-shrink: 0;
+        }
+
+        .status-dot.connected { background: var(--green); animation: pulse 2s infinite; }
+
+        /* ─── Section ────────────────────────────────────────────────────────── */
+        .section {
+          margin-bottom: 24px;
+        }
+
+        .section-label {
+          font-size: 10px;
+          letter-spacing: 0.2em;
+          text-transform: uppercase;
+          color: var(--text-dim);
+          margin-bottom: 12px;
+          padding-left: 4px;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .section-label::after {
+          content: '';
+          flex: 1;
+          height: 1px;
+          background: var(--border);
+        }
+
+        /* ─── Card Grid ──────────────────────────────────────────────────────── */
+        .card-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+          gap: 12px;
+        }
+
+        /* ─── Bridge Card ────────────────────────────────────────────────────── */
+        .card {
+          background: var(--panel);
+          border: 1px solid rgba(128,128,200,0.12);
+          border-radius: var(--radius);
+          padding: 20px;
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          transition: border-color var(--transition), transform var(--transition), background var(--transition);
+          position: relative;
+          overflow: hidden;
+        }
+
+        .card::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, var(--accent, var(--green)), transparent);
+          opacity: 0;
+          transition: opacity var(--transition);
+        }
+
+        .card:hover {
+          border-color: rgba(var(--green), 0.2);
+          border-color: color-mix(in srgb, var(--green) 30%, transparent);
+          background: var(--panel2);
+          transform: translateY(-1px);
+        }
+
+        .card:hover::before { opacity: 1; }
+
+        .card-header {
+          display: flex;
+          align-items: flex-start;
+          gap: 12px;
+        }
+
+        .card-icon {
+          width: 40px;
+          height: 40px;
+          border-radius: 10px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 20px;
+          flex-shrink: 0;
+          background: rgba(0,255,136,0.08);
+          border: 1px solid rgba(0,255,136,0.15);
+        }
+
+        .card-meta { flex: 1; }
+        .card-title {
+          font-family: var(--sans);
+          font-weight: 700;
+          font-size: 14px;
+          color: --title;
+          margin-bottom: 3px;
+        }
+
+        .card-desc {
+          font-size: 11px;
+          color: var(--text-dim);
+          line-height: 1.5;
+        }
+
+        .card-code {
+          background: var(--code-bg);
+          border: 1px solid rgba(128,128,192,0.1);
+          border-radius: 8px;
+          padding: 10px 12px;
+          font-size: 10px;
+          color: var(--green);
+          line-height: 1.6;
+          overflow-x: auto;
+          white-space: pre;
+        }
+
+        .card-actions {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+
+        /* ─── Buttons ────────────────────────────────────────────────────────── */
+        .btn {
+          font-family: var(--mono);
+          font-size: 11px;
+          font-weight: 700;
+          padding: 8px 14px;
+          border-radius: 8px;
+          cursor: pointer;
+          transition: all var(--transition);
+          border: 1px solid transparent;
+          letter-spacing: 0.05em;
+          text-transform: uppercase;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          flex: 1;
+          justify-content: center;
+          min-height: 36px;
+        }
+
+        .btn-primary {
+          background: var(--green);
+          color: #000;
+          border-color: var(--green);
+        }
+
+        .btn-primary:hover {
+          background: var(--green2);
+          transform: translateY(-1px);
+          box-shadow: 0 4px 20px rgba(0,255,136,0.3);
+        }
+
+        .btn-primary:active { transform: translateY(0); }
+
+        .btn-ghost {
+          background: transparent;
+          color: var(--text-dim);
+          border-color: rgba(128,128,200,0.2);
+        }
+
+        .btn-ghost:hover {
+          color: var(--text);
+          border-color: rgba(128,128,200,0.4);
+          background: rgba(255,255,255,0.04);
+        }
+
+        .btn-danger {
+          background: rgba(255,68,102,0.1);
+          color: var(--red);
+          border-color: rgba(255,68,102,0.3);
+        }
+
+        .btn-danger:hover {
+          background: rgba(255,68,102,0.2);
+        }
+
+        .btn-warning {
+          background: rgba(255,136,51,0.1);
+          color: var(--orange);
+          border-color: rgba(255,136,51,0.3);
+        }
+
+        .btn-warning:hover { background: rgba(255,136,51,0.2); }
+
+        .btn:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
+          transform: none !important;
+        }
+
+        /* ─── Result Badge ───────────────────────────────────────────────────── */
+        .card-result {
+          font-size: 10px;
+          font-family: var(--mono);
+          padding: 8px 10px;
+          border-radius: 6px;
+          background: var(--result-bg);
+          border: 1px solid rgba(128,128,192,0.07);
+          color: var(--text-dim);
+          min-height: 32px;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          word-break: break-all;
+          line-height: 1.4;
+          transition: all 0.3s;
+        }
+
+        .card-result.success { border-color: rgba(0,255,136,0.2); color: var(--green); }
+        .card-result.error   { border-color: rgba(255,68,102,0.2); color: var(--red); }
+        .card-result.info    { border-color: rgba(68,136,255,0.2); color: var(--blue); }
+        .card-result.warning { border-color: rgba(255,136,51,0.2); color: var(--orange); }
+
+        /* ─── Slider ─────────────────────────────────────────────────────────── */
+        input[type="range"] {
+          width: 100%;
+          height: 4px;
+          border-radius: 4px;
+          background: rgba(255,255,255,0.1);
+          outline: none;
+          -webkit-appearance: none;
+          cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background: var(--green);
+          cursor: pointer;
+          border: 2px solid rgba(0,0,0,0.5);
+        }
+
+        /* ─── Input ──────────────────────────────────────────────────────────── */
+        .text-input {
+          width: 100%;
+          background: rgba(0,0,0,0.3);
+          border: 1px solid rgba(128,128,200,0.2);
+          border-radius: 8px;
+          padding: 8px 12px;
+          font-family: var(--mono);
+          font-size: 11px;
+          color: var(--text);
+          outline: none;
+          transition: border-color var(--transition);
+        }
+
+        .text-input:focus { border-color: rgba(0,255,136,0.3); }
+        .text-input::placeholder { color: var(--text-dim); }
+
+        /* ─── Console Log ────────────────────────────────────────────────────── */
+        .console-panel {
+          background: var(--result-bg);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          overflow: hidden;
+        }
+
+        .console-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 10px 16px;
+          border-bottom: 1px solid var(--border);
+          font-size: 11px;
+          color: var(--text-dim);
+        }
+
+        .console-header strong { color: var(--green); }
+
+        .console-body {
+          padding: 12px 16px;
+          font-size: 11px;
+          min-height: 120px;
+          max-height: 220px;
+          overflow-y: auto;
+          font-family: var(--mono);
+          line-height: 1.7;
+          background: var(--result-bg);
+        }
+
+        .log-entry {
+          display: flex;
+          gap: 10px;
+          padding: 2px 0;
+          border-bottom: 1px solid rgba(255,255,255,0.02);
+          animation: fadeIn 0.2s ease;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; } }
+
+        .log-time { color: #444466; flex-shrink: 0; }
+        .log-dir  { flex-shrink: 0; }
+        .log-text { color: var(--text-dim); word-break: break-all; }
+        .log-text.js-to-native { color: var(--blue); }
+        .log-text.native-to-js { color: var(--green); }
+        .log-text.success { color: var(--green); }
+        .log-text.error   { color: var(--red); }
+        .log-text.info    { color: #aaaaff; }
+
+        /* ─── Camera preview ─────────────────────────────────────────────────── */
+        .camera-preview {
+          width: 100%;
+          border-radius: 8px;
+          border: 1px solid var(--border);
+          background: #000;
+          display: none;
+        }
+
+        .camera-preview.visible { display: block; }
+
+        /* ─── Scrollbar ──────────────────────────────────────────────────────── */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+        /* ─── Animations ─────────────────────────────────────────────────────── */
+        .card { animation: cardIn 0.3s ease backwards; }
+        .card:nth-child(1) { animation-delay: 0.05s; }
+        .card:nth-child(2) { animation-delay: 0.1s; }
+        .card:nth-child(3) { animation-delay: 0.15s; }
+        .card:nth-child(4) { animation-delay: 0.2s; }
+        .card:nth-child(5) { animation-delay: 0.25s; }
+        .card:nth-child(6) { animation-delay: 0.3s; }
+        .card:nth-child(7) { animation-delay: 0.35s; }
+
+        @keyframes cardIn {
+          from { opacity: 0; transform: translateY(12px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ─── Shake animation for vibrate ───────────────────────────────────── */
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          20%       { transform: translateX(-4px) rotate(-1deg); }
+          40%       { transform: translateX(4px) rotate(1deg); }
+          60%       { transform: translateX(-3px); }
+          80%       { transform: translateX(3px); }
+        }
+        .shaking { animation: shake 0.4s ease; }
+
+        /* ─── Theme Toggle Switch ───────────────────────────────────────────── */
+        .theme-toggle {
+          position: fixed;
+          top: 16px;
+          right: 16px;
+          z-index: 100;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          background: var(--panel);
+          border: 1px solid var(--border);
+          border-radius: 100px;
+          padding: 6px 12px;
+          cursor: pointer;
+          font-family: var(--mono);
+          font-size: 11px;
+          color: var(--text-dim);
+          transition: all var(--transition);
+          box-shadow: 0 4px 16px var(--shadow);
+          user-select: none;
+        }
+
+        .theme-toggle:hover {
+          border-color: var(--green);
+          color: var(--text);
+        }
+
+        .toggle-track {
+          width: 32px;
+          height: 18px;
+          border-radius: 100px;
+          background: var(--panel2);
+          border: 1px solid var(--border);
+          position: relative;
+          transition: background var(--transition);
+          flex-shrink: 0;
+        }
+
+        .toggle-track.on {
+          background: var(--green);
+          border-color: var(--green);
+        }
+
+        .toggle-thumb {
+          position: absolute;
+          top: 2px;
+          left: 2px;
+          width: 12px;
+          height: 12px;
+          border-radius: 50%;
+          background: white;
+          transition: transform var(--transition);
+          box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+        }
+
+        .toggle-track.on .toggle-thumb {
+          transform: translateX(14px);
+        }
+
+        /* ─── Light mode extra tweaks ───────────────────────────────────────── */
+        :root.light body {
+          color: var(--text);
+        }
+
+        :root.light .log-time { color: #9999bb; }
+        :root.light .header-badge { background: rgba(60,80,220,0.07); }
+        :root.light .platform-banner { box-shadow: 0 2px 12px var(--shadow); }
+        :root.light .card { box-shadow: 0 2px 12px var(--shadow); }
+        :root.light .card:hover { box-shadow: 0 6px 24px var(--shadow); }
+        :root.light .card-code { color: var(--purple); }
+        :root.light .btn-primary { background: var(--green); color: #fff; border-color: var(--green); }
+        :root.light .btn-primary:hover { background: var(--green2); box-shadow: 0 4px 16px rgba(0,153,85,0.3); }
+        :root.light input[type="range"]::-webkit-slider-thumb { background: var(--green); }
+
+        /* ─── Mobile adjustments ─────────────────────────────────────────────── */
+        @media (max-width: 600px) {
+          .app { padding: 16px 12px 48px; }
+          .card-grid { grid-template-columns: 1fr; }
+          .header { padding: 50px 0 28px; }
+        }
+    </style>
+</head>
+<body>
+<div id="root"></div>
+
+<!-- React -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<!-- Babel for JSX (in production, use a proper build step) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+<script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // ─── Bridge Helper ────────────────────────────────────────────────────────────
+    const Bridge = {
+      isAndroid: () => !!(window.MPJavaScriptInterface),
+      isIOS:     () => !!(window?.webkit?.messageHandlers),
+      isNative:  () => Bridge.isAndroid() || Bridge.isIOS(),
+      platform:  () => Bridge.isAndroid() ? 'android' : Bridge.isIOS() ? 'ios' : 'web',
+
+      call(fn, ...args) {
+        if (Bridge.isAndroid()) {
+          return window.MPJavaScriptInterface[fn]?.(...args);
+        }
+        if (Bridge.isIOS()) {
+          window.webkit.messageHandlers[fn]?.postMessage(args[0] ?? null);
+          return null;
+        }
+        return null; // Web fallback — handled per-card
+      }
+    };
+
+    // ─── Console Logger ───────────────────────────────────────────────────────────
+    let globalAddLog = null;
+
+    function useLogger() {
+      const [logs, setLogs] = useState([]);
+
+      const addLog = useCallback((text, type = 'info', direction = null) => {
+        const entry = {
+          id: Date.now() + Math.random(),
+          time: new Date().toLocaleTimeString('en-US', { hour12: false }),
+          text,
+          type,
+          direction
+        };
+        setLogs(prev => [entry, ...prev].slice(0, 60));
+        globalAddLog = addLog;
+      }, []);
+
+      useEffect(() => {
+        globalAddLog = addLog;
+      }, [addLog]);
+
+      return { logs, addLog };
+    }
+
+    // Register global callbacks that Android will call
+    function registerCallbacks(addLog) {
+      const callbacks = [
+        'onVibrateComplete','onSoundStateChanged','onSoundComplete',
+        'onDownloadStarted','onClipboardChanged','onShareComplete',
+        'onExternalUrlOpened','onFlashlightChanged','onVolumeChanged',
+        'onCameraResult','onFilePicked','onBioResult'
+      ];
+
+      callbacks.forEach(name => {
+        window[name] = (result) => {
+          const data = typeof result === 'string' ? result : JSON.stringify(result);
+          addLog(`← ${name}(${data})`, result?.status === 'error' ? 'error' : 'success', 'native-to-js');
+        };
+      });
+    }
+
+    // ─── Platform Banner ──────────────────────────────────────────────────────────
+    function PlatformBanner() {
+      const platform = Bridge.platform();
+      const icons = { android: '🤖', ios: '🍎', web: '🌐' };
+      const labels = { android: 'Android Native', ios: 'iOS Native', web: 'Browser (Simulation Mode)' };
+      const hints  = {
+        android: 'window.MPJavaScriptInterface bridge detected — all features enabled',
+        ios:     'window.webkit.messageHandlers bridge detected — all features enabled',
+        web:     'No native bridge — calls are simulated for development'
+      };
+
+      return (
+        <div className="platform-banner">
+          <span className="platform-icon">{icons[platform]}</span>
+          <div className="platform-info">
+            <strong>{labels[platform]}</strong>
+            <span>{hints[platform]}</span>
+          </div>
+          <div className="bridge-status">
+            <div className={`status-dot ${Bridge.isNative() ? 'connected' : ''}`} />
+            {Bridge.isNative() ? 'Bridge ON' : 'No Bridge'}
+          </div>
+        </div>
+      );
+    }
+
+    // ─── Card Component ───────────────────────────────────────────────────────────
+    function BridgeCard({ icon, title, desc, code, accent, children, result }) {
+      return (
+        <div className="card" style={{ '--accent': accent }}>
+          <div className="card-header">
+            <div className="card-icon" style={{ background: `${accent}15`, borderColor: `${accent}30` }}>
+              {icon}
+            </div>
+            <div className="card-meta">
+              <div className="card-title">{title}</div>
+              <div className="card-desc">{desc}</div>
+            </div>
+          </div>
+
+          {code && <pre className="card-code">{code}</pre>}
+
+          <div className="card-actions">{children}</div>
+
+          {result && (
+            <div className={`card-result ${result.type || 'info'}`}>
+              <span>{result.type === 'success' ? '✓' : result.type === 'error' ? '✗' : '·'}</span>
+              <span>{result.text}</span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ─── Main App ─────────────────────────────────────────────────────────────────
+    function App() {
+      const { logs, addLog } = useLogger();
+      const appRef = useRef(null);
+      const [darkMode, setDarkMode] = useState(true);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle('light', !darkMode);
+      }, [darkMode]);
+
+      // Card results state
+      const [vibrateResult,   setVibrateResult]   = useState(null);
+      const [bioResult,       setBioResult]       = useState(null);
+      const [cameraResult,    setCameraResult]    = useState(null);
+      const [soundResult,     setSoundResult]     = useState(null);
+      const [downloadResult,  setDownloadResult]  = useState(null);
+      const [uploadResult,    setUploadResult]    = useState(null);
+      const [flashResult,     setFlashResult]     = useState(null);
+      const [shareResult,     setShareResult]     = useState(null);
+      const [clipResult,      setClipResult]      = useState(null);
+      const [deviceResult,    setDeviceResult]    = useState(null);
+      const [volumeLevel,     setVolumeLevel]     = useState(0.7);
+      const [flashOn,         setFlashOn]         = useState(false);
+      const [shareText,       setShareText]       = useState('Check out JS ↔ Native Bridge demo!');
+      const [clipText,        setClipText]        = useState('Hello from the Bridge!');
+      const [isShaking,       setIsShaking]       = useState(false);
+
+      useEffect(() => {
+        registerCallbacks(addLog);
+        addLog('Bridge Demo initialized', 'info');
+        addLog(`Platform: ${Bridge.platform()}`, Bridge.isNative() ? 'success' : 'info');
+
+        // Override native callbacks to also update card state
+        window.onVibrateComplete = (r) => {
+          setVibrateResult({ text: `Vibrated: ${r.duration || r.pattern || '?'}ms`, type: r.status === 'success' ? 'success' : 'error' });
+          addLog(`← onVibrateComplete(${JSON.stringify(r)})`, r.status === 'success' ? 'success' : 'error', 'native-to-js');
+        };
+        window.onBioResult = (r) => {
+          setBioResult({ text: r.message || r.status, type: r.status === 'success' ? 'success' : 'error' });
+          addLog(`← onBioResult(${JSON.stringify(r)})`, r.status === 'success' ? 'success' : 'error', 'native-to-js');
+        };
+        window.onSoundStateChanged = (r) => {
+          setSoundResult({ text: `Sound: ${r.status}`, type: r.status === 'error' ? 'error' : 'success' });
+          addLog(`← onSoundStateChanged(${JSON.stringify(r)})`, 'native-to-js');
+        };
+        window.onDownloadStarted = (r) => {
+          setDownloadResult({ text: r.filename ? `Saved: ${r.filename}` : (r.message || r.status), type: r.status === 'error' ? 'error' : 'success' });
+          addLog(`← onDownloadStarted(${JSON.stringify(r)})`, 'native-to-js');
+        };
+        window.onFilePicked = (r) => {
+          setUploadResult({ text: r.filename ? `Picked: ${r.filename} (${r.mimeType})` : (r.status), type: r.status === 'success' ? 'success' : 'error' });
+          addLog(`← onFilePicked(${JSON.stringify({ ...r, base64: r.base64 ? '[BASE64]' : undefined })})`, 'native-to-js');
+        };
+        window.onFlashlightChanged = (r) => {
+          setFlashResult({ text: `Flashlight: ${r.enabled ? 'ON' : 'OFF'}`, type: r.status === 'success' ? 'success' : 'error' });
+          addLog(`← onFlashlightChanged(${JSON.stringify(r)})`, 'native-to-js');
+        };
+        window.onShareComplete = (r) => {
+          setShareResult({ text: r.status, type: 'success' });
+          addLog(`← onShareComplete(${JSON.stringify(r)})`, 'native-to-js');
+        };
+        window.onClipboardChanged = (r) => {
+          setClipResult({ text: `Copied: "${r.text}"`, type: 'success' });
+          addLog(`← onClipboardChanged(${JSON.stringify(r)})`, 'native-to-js');
+        };
+        window.onVolumeChanged = (r) => {
+          if (r.status === 'success') {
+            addLog(`← onVolumeChanged: ${Math.round(r.level * 100)}% (step ${r.step}/${r.max})`, 'success', 'native-to-js');
+          } else {
+            addLog(`← onVolumeChanged error: ${r.message}`, 'error', 'native-to-js');
+          }
+        };
+        window.onCameraResult = (r) => {
+          setCameraResult({ text: r.status === 'success' ? `Photo captured: ${r.width}x${r.height}` : r.message || r.status, type: r.status === 'success' ? 'success' : 'error' });
+          addLog(`← onCameraResult({status:"${r.status}",size:${r.width}x${r.height}})`, r.status === 'success' ? 'success' : 'error', 'native-to-js');
+        };
+      }, []);
+
+      // ─── Bridge Call Helpers ───────────────────────────────────────────────────
+      const call = (fnName, args, logMsg, simulateFn) => {
+        addLog(`→ MPJavaScriptInterface.${fnName}(${args.map(a => typeof a === 'string' && a.length > 40 ? a.slice(0, 40) + '…' : JSON.stringify(a)).join(', ')})`, 'js-to-native', 'js-to-native');
+        if (Bridge.isAndroid()) {
+          return Bridge.call(fnName, ...args);
+        } else {
+          if (simulateFn) simulateFn();
+          else addLog(`[WEB] Simulation: ${logMsg}`, 'info');
+        }
+      };
+
+      // ─── VIBRATE ───────────────────────────────────────────────────────────────
+      const handleVibrate = (duration) => {
+        setIsShaking(true);
+        setTimeout(() => setIsShaking(false), 600);
+        call('vibrate', [duration], `vibrate(${duration})`, () => {
+          setVibrateResult({ text: `[Simulated] Vibrate ${duration}ms`, type: 'info' });
+          addLog(`[WEB] Simulated vibrate ${duration}ms`, 'info');
+        });
+      };
+
+      const handleVibratePattern = () => {
+        const pattern = JSON.stringify([0, 200, 100, 200, 100, 400]);
+        setIsShaking(true);
+        setTimeout(() => setIsShaking(false), 1000);
+        call('vibratePattern', [pattern], 'vibratePattern', () => {
+          setVibrateResult({ text: '[Simulated] Pattern vibrate', type: 'info' });
+        });
+      };
+
+      // ─── BIOMETRIC ─────────────────────────────────────────────────────────────
+      const handleBiometric = () => {
+        setBioResult({ text: 'Waiting for biometric…', type: 'info' });
+        window.onBioResult = (r) => {
+          setBioResult({ text: r.message || r.status, type: r.status === 'success' ? 'success' : 'error' });
+          addLog(`← onBioResult(${JSON.stringify(r)})`, r.status === 'success' ? 'success' : 'error', 'native-to-js');
+        };
+        call('authenticateBiometric', ['Verify Identity', 'Confirm with fingerprint or face', 'onBioResult'],
+          'authenticateBiometric', () => {
+            setTimeout(() => setBioResult({ text: '[Simulated] Auth success', type: 'success' }), 1000);
+            addLog('[WEB] Simulated biometric auth', 'info');
+          });
+      };
+
+      const handleCheckBio = () => {
+        call('isBiometricAvailable', [], 'isBiometricAvailable', () => {
+          setBioResult({ text: '[Simulated] Biometric: available (demo)', type: 'info' });
+        });
+        if (Bridge.isAndroid()) {
+          const result = Bridge.call('isBiometricAvailable');
+          try {
+            const data = JSON.parse(result);
+            setBioResult({ text: `Available: ${data.available} (${data.reason})`, type: data.available ? 'success' : 'warning' });
+          } catch(e) {}
+        }
+      };
+
+      // ─── CAMERA ────────────────────────────────────────────────────────────────
+      const handleCamera = () => {
+        setCameraResult({ text: 'Opening camera…', type: 'info' });
+        window.onCameraResult = (r) => {
+          setCameraResult({ text: r.status === 'success' ? `Photo: ${r.width}×${r.height}` : (r.message || r.status), type: r.status === 'success' ? 'success' : 'error' });
+          if (r.base64) {
+            document.getElementById('cam-preview').src = r.base64;
+            document.getElementById('cam-preview').classList.add('visible');
+          }
+          addLog(`← onCameraResult status:${r.status}`, r.status === 'success' ? 'success' : 'error', 'native-to-js');
+        };
+        call('openCamera', ['onCameraResult'], 'openCamera', () => {
+          setCameraResult({ text: '[Simulated] Camera not available in browser', type: 'warning' });
+          addLog('[WEB] Camera requires native app', 'info');
+        });
+      };
+
+      // ─── FLASHLIGHT ────────────────────────────────────────────────────────────
+      const handleFlash = (enable) => {
+        setFlashOn(enable);
+        call('toggleFlashlight', [enable], `toggleFlashlight(${enable})`, () => {
+          setFlashResult({ text: `[Simulated] Flash ${enable ? 'ON' : 'OFF'}`, type: 'info' });
+        });
+      };
+
+      // ─── SOUND ────────────────────────────────────────────────────────────────
+      // Uses playTone() (ToneGenerator) — no network, no files, works instantly on any device.
+      // playSound() with a URL also works but requires network access.
+      const handlePlaySound = (tone = 'beep') => {
+        call('playTone', [tone, 700], `playTone(${tone})`, () => {
+          // Web fallback: use AudioContext to generate a beep
+          try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const freqs = { beep: 880, notify: 660, error: 220, dial: 440, busy: 330, alert: 550 };
+            osc.frequency.value = freqs[tone] || 880;
+            osc.type = tone === 'error' ? 'sawtooth' : 'sine';
+            gain.gain.setValueAtTime(0.4, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.65);
+            setSoundResult({ text: `[Browser] Played tone: ${tone}`, type: 'success' });
+          } catch(e) {
+            setSoundResult({ text: `[Browser] AudioContext: ${e.message}`, type: 'error' });
+          }
+        });
+        setSoundResult({ text: `Playing tone: ${tone}…`, type: 'info' });
+      };
+
+      const handlePause = () => call('pauseSound', [], 'pauseSound', () => {
+        setSoundResult({ text: '[Simulated] Paused', type: 'info' });
+      });
+      const handleStop = () => call('stopSound', [], 'stopSound', () => {
+        setSoundResult({ text: '[Simulated] Stopped', type: 'info' });
+      });
+
+      // Only called on pointer/touch RELEASE — not on every onChange pixel.
+      // Calling bridge on every onChange fires hundreds of calls per second,
+      // which queues up evaluateJavascript() callbacks and crashes the WebView.
+      const handleVolumeCommit = (val) => {
+        const level = parseFloat(val);
+        call('setVolume', [level], `setVolume(${level.toFixed(2)})`, () => {
+          addLog(`[WEB] Simulated volume: ${level}`, 'info');
+        });
+        addLog(`→ setVolume(${level.toFixed(2)}) — committed on release`, 'js-to-native', 'js-to-native');
+      };
+
+      // ─── DOWNLOAD ─────────────────────────────────────────────────────────────
+      const handleDownload = () => {
+        const params = JSON.stringify({
+          url: 'https://www.w3.org/WAI/WCAG21/Techniques/pdf/PDF2.pdf',
+          filename: 'sample.pdf',
+          mimeType: 'application/pdf'
+        });
+        call('downloadFile', [params], 'downloadFile', () => {
+          setDownloadResult({ text: '[Simulated] Download — triggering browser download', type: 'info' });
+          const a = document.createElement('a');
+          a.href = 'https://www.w3.org/WAI/WCAG21/Techniques/pdf/PDF2.pdf';
+          a.download = 'sample.pdf';
+          a.target = '_blank';
+          a.click();
+        });
+      };
+
+      // ─── FILE PICKER ──────────────────────────────────────────────────────────
+      const handlePick = (mimeTypes) => {
+        window.onFilePicked = (r) => {
+          setUploadResult({ text: r.filename ? `Picked: ${r.filename}` : r.status, type: r.status === 'success' ? 'success' : 'error' });
+          addLog(`← onFilePicked({filename:"${r.filename}",type:"${r.mimeType}"})`, 'native-to-js');
+        };
+        call('pickFile', [mimeTypes, 'onFilePicked'], 'pickFile', () => {
+          // Use browser's input in web mode
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = mimeTypes;
+          input.onchange = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+              setUploadResult({ text: `Picked: ${file.name} (${file.type})`, type: 'success' });
+              addLog(`[WEB] File picked: ${file.name}`, 'success');
+            }
+          };
+          input.click();
+        });
+      };
+
+      // ─── SHARE ────────────────────────────────────────────────────────────────
+      const handleShare = () => {
+        const params = JSON.stringify({ text: shareText, title: 'Bridge Demo' });
+        call('shareContent', [params], 'shareContent', () => {
+          if (navigator.share) {
+            navigator.share({ text: shareText, title: 'Bridge Demo' }).then(() => {
+              setShareResult({ text: 'Shared!', type: 'success' });
+            });
+          } else {
+            setShareResult({ text: '[Web] Web Share API not available', type: 'warning' });
+          }
+        });
+      };
+
+      // ─── CLIPBOARD ────────────────────────────────────────────────────────────
+      const handleCopy = () => {
+        call('copyToClipboard', [clipText], 'copyToClipboard', () => {
+          navigator.clipboard?.writeText(clipText).then(() => {
+            setClipResult({ text: `Copied: "${clipText}"`, type: 'success' });
+            addLog(`[WEB] Copied to clipboard`, 'success');
+          });
+        });
+      };
+
+      // ─── DEVICE INFO ──────────────────────────────────────────────────────────
+      const handleDeviceInfo = () => {
+        if (Bridge.isAndroid()) {
+          try {
+            const info = JSON.parse(Bridge.call('getDeviceInfo'));
+            setDeviceResult({ text: `${info.manufacturer} ${info.model} (Android ${info.androidVersion}) 🔋${info.batteryLevel}%`, type: 'success' });
+            addLog(`← Device: ${info.model}`, 'success', 'native-to-js');
+          } catch(e) {}
+        } else {
+          const ua = navigator.userAgent.slice(0, 60);
+          setDeviceResult({ text: `[WEB] ${ua}…`, type: 'info' });
+          addLog('[WEB] getDeviceInfo simulated', 'info');
+        }
+      };
+
+      // ─── TOAST ────────────────────────────────────────────────────────────────
+      const handleToast = () => {
+        call('showToast', ['Hello from the JS Bridge! 👋'], 'showToast', () => {
+          showWebToast('Hello from the JS Bridge! 👋');
+          addLog('[WEB] Simulated native toast', 'info');
+        });
+      };
+
+      // ─── NOTIFICATION PANEL ────────────────────────────────────────────────────
+      const [systemResult, setSystemResult] = useState(null);
+      const handleExpandNotif = () => {
+        call('expandNotificationPanel', [], 'expandNotificationPanel', () => {
+          setSystemResult({ text: '[WEB] Notification panel — native only', type: 'warning' });
+        });
+        setSystemResult({ text: 'Pulling notification panel…', type: 'info' });
+      };
+      const handleExpandQS = () => {
+        call('expandQuickSettings', [], 'expandQuickSettings', () => {
+          setSystemResult({ text: '[WEB] Quick settings — native only', type: 'warning' });
+        });
+      };
+
+      // ─── SCREEN ──────────────────────────────────────────────────────────────────
+      const [screenResult, setScreenResult] = useState(null);
+      const [brightness, setBrightness] = useState(0.7);
+      const [screenOn, setScreenOn] = useState(false);
+      const [orientation, setOrientationState] = useState('auto');
+      const [immersive, setImmersive] = useState(false);
+
+      const handleBrightness = (val) => {
+        setBrightness(val);
+        call('setScreenBrightness', [parseFloat(val)], `setScreenBrightness(${val})`, () => {
+          setScreenResult({ text: `[WEB] Brightness — WebView window only: ${Math.round(val*100)}%`, type: 'info' });
+        });
+      };
+      const handleKeepOn = (enable) => {
+        setScreenOn(enable);
+        call('keepScreenOn', [enable], `keepScreenOn(${enable})`, () => {
+          setScreenResult({ text: `[Simulated] Keep screen on: ${enable}`, type: 'info' });
+        });
+      };
+      const handleOrientation = (mode) => {
+        setOrientationState(mode);
+        call('setOrientation', [mode], `setOrientation(${mode})`, () => {
+          setScreenResult({ text: `[Simulated] Orientation: ${mode}`, type: 'info' });
+        });
+      };
+      const handleImmersive = (enable) => {
+        setImmersive(enable);
+        call('setImmersiveMode', [enable], `setImmersiveMode(${enable})`, () => {
+          setScreenResult({ text: `[Simulated] Immersive: ${enable}`, type: 'info' });
+        });
+      };
+
+      // ─── LOCAL NOTIFICATION ──────────────────────────────────────────────────────
+      const [notifResult, setNotifResult] = useState(null);
+      const [notifTitle, setNotifTitle] = useState('Bridge Demo 🔔');
+      const [notifBody, setNotifBody] = useState('This notification was sent from JavaScript!');
+
+      window.onNotificationSent = (r) => {
+        setNotifResult({ text: r.status === 'success' ? `Notification sent! (id: ${r.id})` : r.message, type: r.status });
+        addLog(`← onNotificationSent(${JSON.stringify(r)})`, r.status, 'native-to-js');
+      };
+
+      const handleNotification = () => {
+        const params = JSON.stringify({ title: notifTitle, body: notifBody });
+        call('showNotification', [params], 'showNotification', () => {
+          if (Notification.permission === 'granted') {
+            new Notification(notifTitle, { body: notifBody });
+            setNotifResult({ text: 'Web Notification sent!', type: 'success' });
+          } else {
+            Notification.requestPermission().then(p => {
+              setNotifResult({ text: `Browser notification permission: ${p}`, type: p === 'granted' ? 'success' : 'warning' });
+            });
+          }
+        });
+      };
+
+      // ─── OPEN APP / SETTINGS ─────────────────────────────────────────────────────
+      window.onSettingsOpened = (r) => { addLog(`← onSettingsOpened(${JSON.stringify(r)})`, r.status, 'native-to-js'); };
+      window.onIntentOpened  = (r) => { addLog(`← onIntentOpened(${JSON.stringify(r)})`, r.status, 'native-to-js'); };
+      window.onSystemAction  = (r) => { setSystemResult({ text: `${r.action}: ${r.status}`, type: r.status }); addLog(`← onSystemAction(${JSON.stringify(r)})`, r.status, 'native-to-js'); };
+
+      // ─── TTS ─────────────────────────────────────────────────────────────────────
+      const [ttsResult, setTtsResult] = useState(null);
+      const [ttsText, setTtsText] = useState('Hello! This text is spoken by your friend Abdelali.');
+      const [ttsLang, setTtsLang] = useState('en-US');
+      window.onTTSEvent = (r) => {
+        setTtsResult({ text: `TTS: ${r.status}${r.text ? ' — "' + r.text + '…"' : ''}`, type: r.status === 'error' ? 'error' : 'success' });
+        addLog(`← onTTSEvent(${JSON.stringify(r)})`, 'native-to-js');
+      };
+      const handleSpeak = () => {
+        call('speak', [ttsText, ttsLang], 'speak', () => {
+          if ('speechSynthesis' in window) {
+            const u = new SpeechSynthesisUtterance(ttsText);
+            u.lang = ttsLang;
+            speechSynthesis.speak(u);
+            setTtsResult({ text: '[Browser] SpeechSynthesis playing', type: 'success' });
+          } else {
+            setTtsResult({ text: '[Browser] SpeechSynthesis not available', type: 'warning' });
+          }
+        });
+        setTtsResult({ text: 'Speaking…', type: 'info' });
+      };
+
+      // ─── SENSORS ────────────────────────────────────────────────────────────────
+      const [sensorResult, setSensorResult] = useState(null);
+      window.onSensorData = (r) => {
+        if (r.sensor === 'accelerometer') {
+          setSensorResult({ text: `Accel — x:${r.x?.toFixed(2)} y:${r.y?.toFixed(2)} z:${r.z?.toFixed(2)} m/s²`, type: 'success' });
+        } else if (r.sensor === 'light') {
+          setSensorResult({ text: `Light: ${r.lux?.toFixed(1)} lux`, type: 'success' });
+        } else {
+          setSensorResult({ text: JSON.stringify(r), type: r.status === 'success' ? 'success' : 'error' });
+        }
+        addLog(`← onSensorData(${JSON.stringify(r)})`, 'native-to-js');
+      };
+      const handleAccel = () => {
+        call('getAccelerometer', [], 'getAccelerometer', () => {
+          if (window.DeviceMotionEvent) {
+            setSensorResult({ text: '[Browser] DeviceMotion API available — works on mobile browsers', type: 'info' });
+          } else {
+            setSensorResult({ text: '[Browser] DeviceMotion not available in this context', type: 'warning' });
+          }
+        });
+        setSensorResult({ text: 'Reading accelerometer…', type: 'info' });
+      };
+      const handleLight = () => {
+        call('getLightSensor', [], 'getLightSensor', () => {
+          setSensorResult({ text: '[Browser] Light sensor API not available in browsers', type: 'warning' });
+        });
+      };
+
+      // ─── STORAGE ────────────────────────────────────────────────────────────────
+      const [storageResult, setStorageResult] = useState(null);
+      const handleStorage = () => {
+        if (Bridge.isAndroid()) {
+          try {
+            const info = JSON.parse(Bridge.call('getStorageInfo'));
+            setStorageResult({ text: `💾 ${info.storageUsedMB}/${info.storageTotalMB}MB used · 🧠 RAM ${info.ramUsedMB}/${info.ramTotalMB}MB`, type: 'success' });
+            addLog(`← getStorageInfo: ${JSON.stringify(info)}`, 'success', 'native-to-js');
+          } catch(e) { setStorageResult({ text: e.message, type: 'error' }); }
+        } else {
+          if (navigator.storage?.estimate) {
+            navigator.storage.estimate().then(e => {
+              const usedMB = Math.round((e.usage||0)/1024/1024);
+              const quotaMB = Math.round((e.quota||0)/1024/1024);
+              setStorageResult({ text: `[Browser] Used: ${usedMB}MB / Quota: ${quotaMB}MB`, type: 'info' });
+            });
+          }
+        }
+      };
+
+      // ─── NETWORK ────────────────────────────────────────────────────────────────
+      const [netResult, setNetResult] = useState(null);
+      const handleNetwork = () => {
+        if (Bridge.isAndroid()) {
+          try {
+            const info = JSON.parse(Bridge.call('getNetworkInfo'));
+            setNetResult({ text: `${info.online ? '🟢 Online' : '🔴 Offline'} · ${info.type.toUpperCase()} · WiFi:${info.wifi} Mobile:${info.mobile}`, type: info.online ? 'success' : 'error' });
+            addLog(`← getNetworkInfo: ${JSON.stringify(info)}`, 'success', 'native-to-js');
+          } catch(e) { setNetResult({ text: e.message, type: 'error' }); }
+        } else {
+          setNetResult({ text: `[Browser] Online: ${navigator.onLine} · Connection: ${navigator.connection?.effectiveType || 'unknown'}`, type: 'info' });
+        }
+      };
+
+      // screenshot removed
+
+      // appCheck removed
+
+      // ─── RENDER ───────────────────────────────────────────────────────────────
+      return (
+        <>
+        {/* Fixed theme toggle — always visible top-right */}
+        <div className="theme-toggle" onClick={() => setDarkMode(d => !d)}>
+          <span>{darkMode ? '☀️' : '🌙'}</span>
+          <div className={`toggle-track ${darkMode ? '' : 'on'}`}>
+            <div className="toggle-thumb" />
+          </div>
+          <span>{darkMode ? 'Light' : 'Dark'}</span>
+        </div>
+
+        <div className="app" ref={appRef}>
+          {/* Header */}
+          <header className="header">
+            <div className="header-badge">
+              <div className="platform-dot" />
+              JavaScript ↔ Native Bridge
+            </div>
+            <h1>JS/Native<br/>Bridge Demo</h1>
+            <p>
+              Bidirectional communication between a WebView and native Android services
+              via the <code>JavascriptInterface</code> bridge — every button below triggers a real native OS call.
+            </p>
+          </header>
+
+          {/* Platform Detection Banner */}
+          <PlatformBanner />
+
+          {/* ── Sensors & Hardware ───────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">⚡ Hardware & Sensors</div>
+            <div className="card-grid">
+
+              {/* Vibrate */}
+              <BridgeCard
+                icon="📳"
+                title="Vibration"
+                desc="Trigger device motor with duration or pattern"
+                accent="#ffcc00"
+                code={`window.MPJavaScriptInterface\n  .vibrate(500)`}
+                result={vibrateResult}
+              >
+                <button
+                  className={`btn btn-primary ${isShaking ? 'shaking' : ''}`}
+                  onClick={() => handleVibrate(300)}
+                >
+                  300ms
+                </button>
+                <button className="btn btn-ghost" onClick={() => handleVibrate(1000)}>
+                  1s
+                </button>
+                <button className="btn btn-ghost" onClick={handleVibratePattern} style={{flex:'1 0 100%'}}>
+                  🎵 Pattern
+                </button>
+              </BridgeCard>
+
+              {/* Camera */}
+              <BridgeCard
+                icon="📷"
+                title="Camera"
+                desc="Capture photo, result returned as Base64"
+                accent="#4488ff"
+                code={`window.MPJavaScriptInterface\n  .openCamera("onCameraResult")`}
+                result={cameraResult}
+              >
+                <button className="btn btn-primary" onClick={handleCamera}>
+                  📸 Open Camera
+                </button>
+                <img id="cam-preview" className="camera-preview" alt="capture" style={{width:'100%',marginTop:8,borderRadius:8}} />
+              </BridgeCard>
+
+              {/* Flashlight */}
+              <BridgeCard
+                icon="🔦"
+                title="Flashlight"
+                desc="Toggle the device torch/LED flashlight"
+                accent="#ffcc00"
+                code={`window.MPJavaScriptInterface\n  .toggleFlashlight(true)`}
+                result={flashResult}
+              >
+                <button
+                  className={`btn ${flashOn ? 'btn-warning' : 'btn-primary'}`}
+                  onClick={() => handleFlash(!flashOn)}
+                >
+                  {flashOn ? '💡 Turn OFF' : '🔦 Turn ON'}
+                </button>
+              </BridgeCard>
+
+            </div>
+          </div>
+
+          {/* ── Auth ─────────────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">🔐 Authentication</div>
+            <div className="card-grid">
+              <BridgeCard
+                icon="🔐"
+                title="Biometric Auth"
+                desc="Fingerprint or Face ID via Android BiometricPrompt API"
+                accent="#9966ff"
+                code={`window.MPJavaScriptInterface\n  .authenticateBiometric(\n    "Login", "Use fingerprint",\n    "onBioResult"\n  )`}
+                result={bioResult}
+              >
+                <button className="btn btn-primary" onClick={handleBiometric}>
+                  👆 Authenticate
+                </button>
+                <button className="btn btn-ghost" onClick={handleCheckBio}>
+                  Check Available
+                </button>
+              </BridgeCard>
+            </div>
+          </div>
+
+          {/* ── Audio ────────────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">🔊 Audio</div>
+            <div className="card-grid">
+              <BridgeCard
+                icon="🔊"
+                title="Sound Control"
+                desc="Play device tones via ToneGenerator — no network needed"
+                accent="#00ff88"
+                code={`window.MPJavaScriptInterface\n  .playTone("beep", 700)`}
+                result={soundResult}
+              >
+                <button className="btn btn-primary" onClick={() => handlePlaySound('beep')}>🔔 Beep</button>
+                <button className="btn btn-ghost"   onClick={() => handlePlaySound('notify')}>🔔 Notify</button>
+                <button className="btn btn-ghost"   onClick={() => handlePlaySound('alert')}>⚠ Alert</button>
+                <button className="btn btn-danger"  onClick={() => handlePlaySound('error')}>✗ Error</button>
+                <button className="btn btn-ghost"   onClick={handleStop} style={{flex:'1 0 100%'}}>⏹ Stop MediaPlayer</button>
+              </BridgeCard>
+
+              <BridgeCard
+                icon="🔉"
+                title="Volume Control"
+                desc="Drag slider then tap Apply — or use the quick buttons"
+                accent="#4488ff"
+                code={`window.MPJavaScriptInterface\n  .setVolume(${Number(volumeLevel).toFixed(2)})`}
+              >
+                <div style={{width:'100%'}}>
+                  <input
+                    type="range" min="0" max="1" step="0.05"
+                    value={volumeLevel}
+                    onChange={e => setVolumeLevel(e.target.value)}
+                    style={{width:'100%',marginBottom:8}}
+                  />
+                  <div style={{display:'flex',justifyContent:'space-between',fontSize:10,color:'var(--text-dim)',marginBottom:10}}>
+                    <span>🔇 0%</span>
+                    <span style={{color:'var(--green)',fontWeight:'bold'}}>{Math.round(volumeLevel * 100)}%</span>
+                    <span>🔊 100%</span>
+                  </div>
+                  {/* Quick preset buttons — most reliable on Android WebView */}
+                  <div style={{display:'flex',gap:6,marginBottom:8}}>
+                    {[0, 0.25, 0.5, 0.75, 1].map(v => (
+                      <button
+                        key={v}
+                        className={`btn ${Number(volumeLevel) === v ? 'btn-primary' : 'btn-ghost'}`}
+                        style={{flex:1,padding:'6px 2px',fontSize:10}}
+                        onClick={() => { setVolumeLevel(v); handleVolumeCommit(v); }}
+                      >
+                        {v * 100}%
+                      </button>
+                    ))}
+                  </div>
+                  {/* Explicit Apply button — always works, even when touch events are unreliable */}
+                  <button
+                    className="btn btn-primary"
+                    style={{width:'100%'}}
+                    onClick={() => handleVolumeCommit(volumeLevel)}
+                  >
+                    ✓ Apply {Math.round(volumeLevel * 100)}%
+                  </button>
+                </div>
+              </BridgeCard>
+            </div>
+          </div>
+
+          {/* ── Files ────────────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">📁 File System</div>
+            <div className="card-grid">
+
+              <BridgeCard
+                icon="⬇"
+                title="File Download"
+                desc="Download a file from URL → Android Downloads folder"
+                accent="#00ff88"
+                code={`window.MPJavaScriptInterface\n  .downloadFile(JSON.stringify({\n    url, filename, mimeType\n  }))`}
+                result={downloadResult}
+              >
+                <button className="btn btn-primary" onClick={handleDownload}>
+                  ⬇ Download PDF
+                </button>
+              </BridgeCard>
+
+              <BridgeCard
+                icon="⬆"
+                title="File Upload / Picker"
+                desc="Open native file picker, receive file as Base64"
+                accent="#ff8833"
+                code={`window.MPJavaScriptInterface\n  .pickFile("image/*", "onFilePicked")`}
+                result={uploadResult}
+              >
+                <button className="btn btn-primary" onClick={() => handlePick('image/*')}>
+                  🖼 Pick Image
+                </button>
+                <button className="btn btn-ghost" onClick={() => handlePick('application/pdf,image/*')}>
+                  📄 Any File
+                </button>
+              </BridgeCard>
+
+            </div>
+          </div>
+
+          {/* ── Utilities ────────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">🛠 System Utilities</div>
+            <div className="card-grid">
+
+              {/* Share */}
+              <BridgeCard
+                icon="↗"
+                title="Share Sheet"
+                desc="Open native Android share chooser"
+                accent="#4488ff"
+                code={`window.MPJavaScriptInterface\n  .shareContent(JSON.stringify({\n    text, title\n  }))`}
+                result={shareResult}
+              >
+                <input
+                  className="text-input"
+                  value={shareText}
+                  onChange={e => setShareText(e.target.value)}
+                  placeholder="Text to share…"
+                  style={{marginBottom:8}}
+                />
+                <button className="btn btn-primary" onClick={handleShare} style={{width:'100%'}}>
+                  ↗ Share
+                </button>
+              </BridgeCard>
+
+              {/* Clipboard */}
+              <BridgeCard
+                icon="📋"
+                title="Clipboard"
+                desc="Copy text to native clipboard"
+                accent="#9966ff"
+                code={`window.MPJavaScriptInterface\n  .copyToClipboard("text")`}
+                result={clipResult}
+              >
+                <input
+                  className="text-input"
+                  value={clipText}
+                  onChange={e => setClipText(e.target.value)}
+                  placeholder="Text to copy…"
+                  style={{marginBottom:8}}
+                />
+                <button className="btn btn-primary" onClick={handleCopy} style={{width:'100%'}}>
+                  📋 Copy to Clipboard
+                </button>
+              </BridgeCard>
+
+              {/* Device Info */}
+              <BridgeCard
+                icon="📱"
+                title="Device Info"
+                desc="Read device model, OS version, battery level"
+                accent="#ff8833"
+                code={`const info = JSON.parse(\n  window.MPJavaScriptInterface\n    .getDeviceInfo()\n)`}
+                result={deviceResult}
+              >
+                <button className="btn btn-primary" onClick={handleDeviceInfo} style={{width:'100%'}}>
+                  📱 Get Device Info
+                </button>
+              </BridgeCard>
+
+              {/* Toast */}
+              <BridgeCard
+                icon="💬"
+                title="Native Toast"
+                desc="Show an Android system toast notification"
+                accent="#00ff88"
+                code={`window.MPJavaScriptInterface\n  .showToast("Hello!")`}
+              >
+                <button className="btn btn-primary" onClick={handleToast} style={{width:'100%'}}>
+                  💬 Show Toast
+                </button>
+              </BridgeCard>
+
+            </div>
+          </div>
+
+          {/* ── System UI ───────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">🔔 System UI</div>
+            <div className="card-grid">
+
+              <BridgeCard icon="📱" title="Notification Panel"
+                desc="Pull down the status bar or quick settings panel"
+                accent="#4488ff"
+                code={`window.MPJavaScriptInterface\n  .expandNotificationPanel()`}
+                result={systemResult}
+              >
+                <button className="btn btn-primary" onClick={handleExpandNotif} style={{flex:1}}>🔔 Notif Panel</button>
+                <button className="btn btn-ghost"   onClick={handleExpandQS}    style={{flex:1}}>⚡ Quick Settings</button>
+              </BridgeCard>
+
+              <BridgeCard icon="🖥" title="Screen Control"
+                desc="Brightness, keep-awake, orientation, immersive mode"
+                accent="#ffcc00"
+                code={`window.MPJavaScriptInterface\n  .setScreenBrightness(0.5)\n  .keepScreenOn(true)\n  .setOrientation("landscape")`}
+                result={screenResult}
+              >
+                <div style={{width:'100%',marginBottom:8}}>
+                  <div style={{fontSize:10,color:'var(--text-dim)',marginBottom:4}}>Brightness</div>
+                  <input type="range" min="0.05" max="1" step="0.05"
+                    value={brightness}
+                    onChange={e => { setBrightness(e.target.value); handleBrightness(e.target.value); }}
+                    style={{width:'100%'}}
+                  />
+                </div>
+                <button className={`btn ${screenOn ? 'btn-warning' : 'btn-ghost'}`}
+                  onClick={() => handleKeepOn(!screenOn)} style={{flex:1}}>
+                  {screenOn ? '🔆 Keep ON' : '💤 Allow Sleep'}
+                </button>
+                <button className="btn btn-ghost" onClick={() => handleImmersive(!immersive)} style={{flex:1}}>
+                  {immersive ? '↙ Exit Full' : '⛶ Fullscreen'}
+                </button>
+                <div style={{display:'flex',gap:6,width:'100%'}}>
+                  {['portrait','landscape','auto'].map(m => (
+                    <button key={m} className={`btn ${orientation===m ? 'btn-primary' : 'btn-ghost'}`}
+                      style={{flex:1,fontSize:10}} onClick={() => handleOrientation(m)}>
+                      {m === 'portrait' ? '📱' : m === 'landscape' ? '📺' : '🔄'} {m}
+                    </button>
+                  ))}
+                </div>
+              </BridgeCard>
+
+            </div>
+          </div>
+
+          {/* ── Notifications ────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">🔔 Local Push Notification</div>
+            <div className="card-grid">
+              <BridgeCard icon="🔔" title="Show Notification"
+                desc="Post a local push notification — no server needed"
+                accent="#9966ff"
+                code={`window.MPJavaScriptInterface\n  .showNotification(JSON.stringify({\n    title, body\n  }))`}
+                result={notifResult}
+              >
+                <input className="text-input" value={notifTitle}
+                  onChange={e => setNotifTitle(e.target.value)} placeholder="Title…" style={{marginBottom:6}} />
+                <input className="text-input" value={notifBody}
+                  onChange={e => setNotifBody(e.target.value)} placeholder="Body…" style={{marginBottom:6}} />
+                <button className="btn btn-primary" onClick={handleNotification} style={{width:'100%'}}>
+                  🔔 Send Notification
+                </button>
+              </BridgeCard>
+            </div>
+          </div>
+
+          {/* ── App & Settings ───────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">📲 Apps & Intents</div>
+            <div className="card-grid">
+
+
+
+              <BridgeCard icon="⚙️" title="System Settings"
+                desc="Jump directly to any Android settings screen"
+                accent="#ff8833"
+                code={`window.MPJavaScriptInterface\n  .openSettings("wifi")`}
+              >
+                {['wifi','bluetooth','location','notifications','display','sound','battery','app'].map(s => (
+                  <button key={s} className="btn btn-ghost" style={{flex:'1 0 22%',fontSize:10,padding:'6px 4px'}}
+                    onClick={() => call('openSettings', [s], `openSettings(${s})`,
+                      () => setAppResult({ text: `[WEB] Settings — native only`, type:'warning' }))}>
+                    {s}
+                  </button>
+                ))}
+              </BridgeCard>
+
+              <BridgeCard icon="📞" title="Dial / SMS / Email"
+                desc="Open native communication intents"
+                accent="#4488ff"
+                code={`window.MPJavaScriptInterface.openDialer("+33600000000")\nwindow.MPJavaScriptInterface.openSMS("+33600000000", "Hi!")`}
+              >
+                <button className="btn btn-primary"
+                  onClick={() => call('openDialer', ['+33600000000'], 'openDialer',
+                    () => { window.location.href = 'tel:+33600000000'; })}>
+                  📞 Dial
+                </button>
+                <button className="btn btn-ghost"
+                  onClick={() => call('openSMS', ['+33600000000', 'Hello from the Bridge!'], 'openSMS',
+                    () => { window.location.href = 'sms:+33600000000'; })}>
+                  💬 SMS
+                </button>
+                <button className="btn btn-ghost"
+                  onClick={() => call('openEmail',
+                    [JSON.stringify({to:'test@example.com', subject:'Bridge Demo', body:'Hello!'})],
+                    'openEmail',
+                    () => { window.location.href = 'mailto:test@example.com'; })}>
+                  ✉️ Email
+                </button>
+              </BridgeCard>
+
+
+
+            </div>
+          </div>
+
+          {/* ── TTS ──────────────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">🗣 Text To Speech</div>
+            <div className="card-grid">
+              <BridgeCard icon="🗣" title="Text To Speech"
+                desc="Native Android TTS — speaks text aloud in any language"
+                accent="#00ff88"
+                code={`window.MPJavaScriptInterface\n  .speak("Hello World", "en-US")`}
+                result={ttsResult}
+              >
+                <textarea className="text-input" value={ttsText}
+                  onChange={e => setTtsText(e.target.value)}
+                  rows={3} style={{resize:'none',marginBottom:6}} />
+                <div style={{display:'flex',gap:6,width:'100%',marginBottom:6}}>
+                  {['en-US','fr-FR','es-ES','ar-SA','zh-CN'].map(l => (
+                    <button key={l} className={`btn ${ttsLang===l?'btn-primary':'btn-ghost'}`}
+                      style={{flex:1,fontSize:9,padding:'5px 2px'}}
+                      onClick={() => setTtsLang(l)}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                <button className="btn btn-primary" onClick={handleSpeak} style={{flex:1}}>🗣 Speak</button>
+                <button className="btn btn-danger"  onClick={() => call('stopSpeaking',[],'stopSpeaking',
+                  () => { speechSynthesis.cancel(); setTtsResult({text:'Stopped',type:'info'}); })}
+                  style={{flex:1}}>⏹ Stop</button>
+              </BridgeCard>
+            </div>
+          </div>
+
+          {/* ── Sensors & Info ───────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">📡 Sensors & Device Data</div>
+            <div className="card-grid">
+
+              <BridgeCard icon="📡" title="Accelerometer"
+                desc="Read x/y/z acceleration from the motion sensor (m/s²)"
+                accent="#4488ff"
+                code={`window.MPJavaScriptInterface\n  .getAccelerometer()`}
+                result={sensorResult}
+              >
+                <button className="btn btn-primary" onClick={handleAccel} style={{flex:1}}>📡 Read Accel</button>
+                <button className="btn btn-ghost"   onClick={handleLight} style={{flex:1}}>💡 Light Sensor</button>
+              </BridgeCard>
+
+              <BridgeCard icon="📶" title="Network Info"
+                desc="Check WiFi / mobile data status and connectivity type"
+                accent="#9966ff"
+                code={`const info = JSON.parse(\n  window.MPJavaScriptInterface\n    .getNetworkInfo()\n)`}
+                result={netResult}
+              >
+                <button className="btn btn-primary" onClick={handleNetwork} style={{width:'100%'}}>📶 Get Network Info</button>
+              </BridgeCard>
+
+              <BridgeCard icon="💾" title="Storage & RAM"
+                desc="Device storage usage and available memory"
+                accent="#ff8833"
+                code={`const s = JSON.parse(\n  window.MPJavaScriptInterface\n    .getStorageInfo()\n)`}
+                result={storageResult}
+              >
+                <button className="btn btn-primary" onClick={handleStorage} style={{width:'100%'}}>💾 Get Storage Info</button>
+              </BridgeCard>
+
+
+
+            </div>
+          </div>
+
+          {/* ── Console ──────────────────────────────────────────────────────── */}
+          <div className="section">
+            <div className="section-label">🖥 Bridge Communication Log</div>
+            <div className="console-panel">
+              <div className="console-header">
+                <strong>console</strong>
+                <span style={{fontSize:10,color:'var(--text-dim)'}}>
+                  → JS→Android &nbsp;&nbsp; ← Android→JS
+                </span>
+                <button
+                  className="btn btn-ghost"
+                  style={{padding:'4px 10px',fontSize:10,flex:'none',minHeight:0}}
+                  onClick={() => window.location.reload()}
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="console-body">
+                {logs.length === 0 && (
+                  <div className="log-entry">
+                    <span className="log-time">--:--:--</span>
+                    <span className="log-text info">Waiting for bridge events…</span>
+                  </div>
+                )}
+                {logs.map(log => (
+                  <div key={log.id} className="log-entry">
+                    <span className="log-time">{log.time}</span>
+                    <span className={`log-text ${log.direction || log.type}`}>{log.text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div style={{textAlign:'center',marginTop:48,fontSize:11,color:'var(--text-dim)',lineHeight:1.8}}>
+            <div style={{marginBottom:8}}>JS ↔ Native Bridge Demo</div>
+            <div>
+              <code style={{color:'var(--green)'}}>window.MPJavaScriptInterface</code>
+              &nbsp;·&nbsp; Android WebView &nbsp;·&nbsp; JavascriptInterface API
+            </div>
+          </div>
+        </div>
+        </>
+      );
+    }
+
+    // ─── Web Toast Fallback ───────────────────────────────────────────────────────
+    function showWebToast(message) {
+      const el = document.createElement('div');
+      el.style.cssText = `
+        position:fixed; bottom:32px; left:50%; transform:translateX(-50%);
+        background:#1a1a3a; border:1px solid rgba(0,255,136,0.3);
+        color:#e0e0f5; font-family:'Space Mono',monospace; font-size:12px;
+        padding:12px 20px; border-radius:100px; z-index:9999;
+        animation:fadeIn 0.2s ease; box-shadow:0 8px 32px rgba(0,0,0,0.5);
+      `;
+      el.textContent = message;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 2800);
+    }
+
+    // ─── Mount ────────────────────────────────────────────────────────────────────
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+
+</body>
+</html>
